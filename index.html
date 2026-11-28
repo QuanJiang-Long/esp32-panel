@@ -176,15 +176,27 @@
       <button data-cmd="e">动作确认</button>
       <button data-cmd="night">夜间模式</button>
       <button data-cmd="?">帮助</button>
-      <button id="btnClearLog2">清空日志</button>
+      <button data-cmd="seed">写入默认凭据</button>
     </div>
   </div>
 </div>
 
 <!-- 日志 -->
 <div class="page" id="page-log">
+  <div class="row" style="background:var(--card);border-radius:12px;padding:6px 14px;margin-bottom:10px">
+    <span class="k" style="font-size:13px;color:var(--sub)">
+      <label style="display:flex;align-items:center;gap:8px">
+        <input type="checkbox" id="tsToggle" checked style="width:18px;height:18px;margin:0">
+        每行显示时间戳
+      </label>
+    </span>
+    <span class="v" id="logCount" style="font-size:13px;color:var(--sub);font-weight:400">0 行</span>
+  </div>
   <pre id="raw">等待连接…</pre>
-  <div class="btns"><button class="main ghost" id="btnClearLog">清空日志</button></div>
+  <div class="btns">
+    <button class="main ghost" id="btnExport">导出日志</button>
+    <button class="main ghost" id="btnClearLog">清空日志</button>
+  </div>
 </div>
 
 </div>
@@ -236,13 +248,23 @@ document.querySelectorAll('.seg button').forEach(b => {
 });
 
 /* ---------- 日志 ---------- */
-function appendLog(line){
+let logBuf = [];               // {t: Date, s: String}
+const MAX_LINES = 400;
+function pad2(n){ return String(n).padStart(2, '0'); }
+function hhmmss(d){ return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); }
+function renderLog(){
   const el = $('raw');
-  if (el.textContent === '等待连接…' || el.textContent === '') el.textContent = '';
-  el.textContent += line + '\n';
-  const lines = el.textContent.split('\n');
-  if (lines.length > 400) el.textContent = lines.slice(-400).join('\n');
+  const showTs = $('tsToggle').checked;
+  el.textContent = logBuf.length
+    ? logBuf.map(o => showTs ? '[' + hhmmss(o.t) + '] ' + o.s : o.s).join('\n')
+    : '（已清空）';
+  $('logCount').textContent = logBuf.length + ' 行';
   el.scrollTop = el.scrollHeight;
+}
+function appendLog(line){
+  logBuf.push({ t: new Date(), s: line });
+  if (logBuf.length > MAX_LINES) logBuf = logBuf.slice(-MAX_LINES);
+  renderLog();
 }
 function pushEvent(line){
   events.unshift(line);
@@ -264,7 +286,12 @@ async function connectNew(){
   }
 }
 async function connectLast(){
-  if (!navigator.bluetooth.getDevices) { toast('此 Chrome 不支持记忆设备'); return; }
+  // getDevices() 在多数手机上仍是实验特性（要开 chrome://flags 才有），
+  // 没有就退化成普通弹窗选择 —— 体验差一点，但一定能连。
+  if (!navigator.bluetooth.getDevices){
+    toast('此浏览器不支持免弹窗重连，已为你弹出选择框');
+    return connectNew();
+  }
   const list = await navigator.bluetooth.getDevices();
   if (!list.length) { toast('还没有授权过的设备，请先点「连接设备」'); return; }
   await attach(list[0]);
@@ -335,7 +362,7 @@ function parseNet(line){
   // [net] status=3 (WL_CONNECTED)  connected=yes
   let m = line.match(/\[net\]\s+status=(\d+)\s*\(([^)]*)\)\s+connected=(yes|no)/);
   if (m){
-    $('stNet').textContent = (m[3] === 'yes' ? '已联网 · ' : '未联网 · ') + m[2];
+    $('stNet').textContent = (m[3] === 'yes' ? '已联网' : '未联网');
     pushEvent('status=' + m[1] + ' ' + m[2]);
   }
   // [net] ssid=xxx  ip=192.168.1.100  rssi=-40 dBm  host=esp32-relay
@@ -458,13 +485,43 @@ document.querySelectorAll('button[data-cmd]').forEach(btn => {
   btn.onclick = () => {
     const cmd = btn.dataset.cmd;
     if (cmd === 'wclear' && !confirm('确定清除板子里保存的 WiFi 凭据？清除后会回落 secrets.h 并重启。')) return;
+    if (cmd === 'seed' && !confirm('将用 secrets.h 里的默认凭据覆盖板子里当前保存的 WiFi，确定？')) return;
     send(cmd);
   };
 });
 
-function clearLog(){ $('raw').textContent = '（已清空）'; events = []; $('evtList').innerHTML = '<div class="evt">暂无</div>'; }
-$('btnClearLog').onclick = clearLog;
-$('btnClearLog2').onclick = () => { clearLog(); toast('已清空'); };
+function clearLog(){
+  logBuf = []; renderLog();
+  events = [];
+  $('evtList').innerHTML = '<div class="evt">暂无</div>';
+}
+$('btnClearLog').onclick = () => { clearLog(); toast('已清空'); };
+$('tsToggle').onchange = renderLog;
+
+function exportLog(){
+  if (!logBuf.length) { toast('还没有日志可导出'); return; }
+  const now = new Date();
+  const stamp = now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate())
+              + '-' + pad2(now.getHours()) + pad2(now.getMinutes());
+  const head = [
+    '# ESP32 继电器面板 · 日志导出',
+    '# 设备: ' + ($('devName').textContent || '—'),
+    '# 时间: ' + now.toLocaleString(),
+    '# 页面: ' + location.href,
+    '# 行数: ' + logBuf.length,
+    ''
+  ].join('\n');
+  const body = logBuf.map(o => '[' + o.t.toLocaleDateString() + ' ' + hhmmss(o.t) + '] ' + o.s).join('\n');
+  const blob = new Blob([head + body + '\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'relay-log-' + stamp + '.txt';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+  toast('已导出 relay-log-' + stamp + '.txt');
+}
+$('btnExport').onclick = exportLog;
 
 function refreshDisabled(){
   const on = !!(device && device.gatt.connected);
