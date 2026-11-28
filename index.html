@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ESP32 继电器 · 现场面板</title>
+<title>ESP32-S3 控制台</title>
 <style>
   :root{
     --bg:#F2F2F7; --card:#FFFFFF; --pri:#0A84FF; --ok:#34C759; --warn:#FF9F0A; --bad:#FF3B30;
@@ -52,7 +52,20 @@
   .grid button{ height:44px; font-size:15px; background:#EDEDF2; color:var(--txt);
                 border:0; border-radius:12px; font-family:inherit; font-weight:600; }
   .grid button.ac{ background:var(--pri); color:#fff; }
+  .grid button.danger{ background:#FFEBEA; color:var(--bad); }
   .grid button:disabled{ background:#E8E8ED; color:#B0B0B5; }
+  .grid button.wide{ grid-column:1 / -1; }
+  .grid.g3{ grid-template-columns:repeat(3,1fr); gap:8px; }
+  .grid.g3 button{ font-size:14px; height:44px; padding:0 4px; }
+  .tilegrid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
+  .tile{ background:#F7F7FA; border-radius:12px; padding:11px 13px; }
+  .tile .big{ font-size:21px; font-weight:700; letter-spacing:-.4px; line-height:1.15; color:var(--txt); }
+  .tile .unit{ font-size:12px; font-weight:600; color:var(--sub); margin-left:2px; }
+  .tile .cap{ font-size:11.5px; color:var(--sub); margin-top:3px; }
+  .tilegrid3{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .tilegrid3 .tile{ padding:9px 10px; }
+  .tilegrid3 .big{ font-size:18px; }
+  .tilegrid3 .cap{ font-size:11px; }
 
   input[type=text], input[type=password]{
     width:100%; height:48px; border:0; border-radius:12px; background:#F2F2F7;
@@ -77,6 +90,11 @@
   pre{ background:#111; color:#D7F5C9; border-radius:12px; padding:12px; font-size:12px; line-height:1.55;
        overflow:auto; height:calc(100vh - 200px); white-space:pre-wrap; word-break:break-all; margin:0;
        font-family:ui-monospace,Menlo,Consolas,monospace; }
+  pre .lout{ white-space:pre-wrap; }
+  pre .lcmd{ color:#5AC8FA; font-weight:700; white-space:pre-wrap; }
+  pre .lnote{ color:#8E8E93; white-space:pre-wrap; }
+  pre .lgap{ height:10px; }
+  pre .lts{ color:#6E6E73; margin-right:6px; }
   .toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
           background:rgba(28,28,30,.94); color:#fff; padding:11px 18px; border-radius:14px; font-size:14px;
           opacity:0; pointer-events:none; transition:.22s; max-width:80vw; text-align:center; z-index:50; }
@@ -91,7 +109,7 @@
 
 <div class="top">
   <div class="titleRow">
-    <h1>继电器面板</h1>
+    <h1>ESP32-S3 控制台</h1>
     <div class="pill"><span class="dot" id="connDot"></span><span id="connTxt">未连接</span></div>
   </div>
   <div class="seg">
@@ -121,6 +139,19 @@
   <div class="btns">
     <button class="main ghost" id="btnReconnect">重连上次</button>
     <button class="main ghost" id="btnRefresh">刷新状态</button>
+  </div>
+  <p class="hint">连不上时先点「断开连接」再点「重连上次」，不用关系统蓝牙。</p>
+  <div class="card" style="margin-top:12px">
+    <h2>硬件</h2>
+    <div class="tilegrid3">
+      <div class="tile"><div class="big" id="hwTemp">&mdash;</div><div class="cap" id="hwTempCap">芯片温度</div></div>
+      <div class="tile"><div class="big" id="hwHeap">&mdash;</div><div class="cap" id="hwHeapCap">空闲内存</div></div>
+      <div class="tile"><div class="big" id="hwPsram">&mdash;</div><div class="cap" id="hwPsramCap">PSRAM 空闲</div></div>
+      <div class="tile"><div class="big" id="hwFlash">&mdash;</div><div class="cap" id="hwFlashCap">Flash 已用</div></div>
+      <div class="tile"><div class="big" id="hwUp">&mdash;</div><div class="cap">运行时长</div></div>
+      <div class="tile"><div class="big" id="hwHeapMin">&mdash;</div><div class="cap">堆最小</div></div>
+    </div>
+    <p class="hint">连上设备或点「刷新状态」时更新；温度是芯片结温，比室温高 5~15℃ 正常。</p>
   </div>
   <div class="card" style="margin-top:12px">
     <h2>最近事件</h2>
@@ -161,33 +192,50 @@
 <div class="page" id="page-diag">
   <div class="card">
     <h2>网络与凭据</h2>
-    <div class="grid">
+    <div class="grid g3">
+      <button data-cmd="wifi">查看凭据</button>
       <button data-cmd="diag">对比凭据</button>
       <button data-cmd="rc">强制重连</button>
-      <button data-cmd="wifi">查看凭据</button>
-      <button data-cmd="wclear" class="danger">清除凭据</button>
+      <button data-cmd="wclear" class="danger wide">清除凭据</button>
     </div>
+    <p class="hint">查看=板子里存的凭据；对比=NVS 与 secrets.h 是否一致；重连=立刻重试连网。清除会丢配置。</p>
+  </div>
+  <div class="card">
+    <h2>夜间模式</h2>
+    <div class="grid g3">
+      <button data-cmd="day" data-night="day" class="ac">明亮</button>
+      <button data-cmd="soft" data-night="soft">柔和</button>
+      <button data-cmd="hard" data-night="hard">熄灭</button>
+    </div>
+    <p class="hint">点哪个就是哪个，不用循环。柔和约为一半亮度；熄灭时只有故障与升级会亮。断电重启后回到明亮。</p>
   </div>
   <div class="card">
     <h2>状态灯</h2>
-    <div class="grid">
+    <div class="grid g3">
       <button data-cmd="1">自检</button>
       <button data-cmd="3">联网中</button>
       <button data-cmd="6">配网</button>
-      <button data-cmd="4">OTA 演示</button>
       <button data-cmd="5">故障</button>
-      <button data-cmd="2" class="ac">恢复正常</button>
+      <button data-cmd="4">OTA 演示</button>
+      <button data-cmd="e">动作确认</button>
+      <button data-cmd="2" class="ac wide">恢复正常</button>
     </div>
-    <p class="hint">测完请点「恢复正常」，否则板子会停在故障/OTA 灯态。</p>
+    <p class="hint">测完点「恢复正常」，否则板子会停在故障/OTA 灯态；「动作确认」只白闪一次，不改状态。</p>
   </div>
   <div class="card">
     <h2>其他</h2>
     <div class="grid">
-      <button data-cmd="e">动作确认</button>
-      <button data-cmd="night">夜间模式</button>
       <button data-cmd="?">帮助</button>
-      <button data-cmd="seed">写入默认凭据</button>
+      <button data-cmd="seed" class="danger">写入默认凭据</button>
     </div>
+    <p class="hint">写入默认凭据会用 secrets.h 覆盖板子里存的 WiFi，和手动配的网可能不一致。</p>
+  </div>
+  <div class="card">
+    <h2>系统</h2>
+    <div class="grid">
+      <button data-cmd="reboot" class="danger wide">重启设备</button>
+    </div>
+    <p class="hint">重启后蓝牙断开，板子约 3~5 秒重新广播，要重新点「连接设备」。</p>
   </div>
 </div>
 
@@ -222,6 +270,7 @@ const TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const $ = id => document.getElementById(id);
 let device = null, rxChar = null, txChar = null;
 let rxBuf = '';
+let lastRebootAt = 0;   // 最近一次发 reboot 的时间，用于断线时给对提示
 let scanning = false, scanTimer = null;
 const apMap = new Map();
 let selectedSsid = '';
@@ -253,7 +302,7 @@ document.querySelectorAll('.seg button').forEach(b => {
     b.classList.add('active');
     document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
     $('page-' + b.dataset.tab).classList.add('show');
-    if (b.dataset.tab === 'status' && device && device.gatt.connected) send('net');
+    if (b.dataset.tab === 'status' && device && device.gatt.connected) { send('net'); setTimeout(() => send('sys'), 260); }
   };
 });
 
@@ -265,14 +314,25 @@ function hhmmss(d){ return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':'
 function renderLog(){
   const el = $('raw');
   const showTs = $('tsToggle').checked;
-  el.textContent = logBuf.length
-    ? logBuf.map(o => showTs ? '[' + hhmmss(o.t) + '] ' + o.s : o.s).join('\n')
-    : '（已清空）';
-  $('logCount').textContent = logBuf.length + ' 行';
+  if (!logBuf.length){ el.textContent = '（已清空）'; $('logCount').textContent = '0 行'; return; }
+  const ts = o => showTs ? '<span class="lts">[' + hhmmss(o.t) + ']</span>' : '';
+  el.innerHTML = logBuf.map(o => {
+    if (o.kind === 'gap') return '<div class="lgap"></div>';
+    if (o.kind === 'cmd') return '<div class="lcmd">' + ts(o) + '&raquo; ' + escapeHtml(o.s) + '</div>';
+    if (o.kind === 'note') return '<div class="lnote">' + ts(o) + escapeHtml(o.s) + '</div>';
+    return '<div class="lout">' + ts(o) + escapeHtml(o.s) + '</div>';
+  }).join('');
+  $('logCount').textContent = logBuf.filter(o => o.kind !== 'gap').length + ' 行';
   el.scrollTop = el.scrollHeight;
 }
-function appendLog(line){
-  logBuf.push({ t: new Date(), s: line });
+// kind: 'cmd'（我发出去的命令）/ 'out'（固件回显）/ 'note'（面板自身提示）
+function appendLog(line, kind){
+  if (!kind) kind = line.startsWith('[面板]') ? 'note' : 'out';
+  // 新一组命令开始前留白；面板提示也独立成段
+  if ((kind === 'cmd' || kind === 'note') && logBuf.length && logBuf[logBuf.length - 1].kind !== 'gap'){
+    logBuf.push({ t: new Date(), s: '', kind: 'gap' });
+  }
+  logBuf.push({ t: new Date(), s: line, kind: kind });
   if (logBuf.length > MAX_LINES) logBuf = logBuf.slice(-MAX_LINES);
   renderLog();
 }
@@ -307,43 +367,191 @@ async function connectLast(){
   await attach(list[0]);
 }
 async function attach(dev){
-  if (device && device.gatt.connected) device.gatt.disconnect();
+  if (device && device.gatt.connected) { try{ device.gatt.disconnect(); }catch(_){} }
   device = dev;
   dev.addEventListener('gattserverdisconnected', onDisconnect);
   setConn('warn', '连接中…');
-  try{
-    const server = await dev.gatt.connect();
-    const svc = await server.getPrimaryService(SVC);
-    txChar = await svc.getCharacteristic(TX);
-    rxChar = await svc.getCharacteristic(RX);
-    await txChar.startNotifications();
-    txChar.addEventListener('characteristicvaluechanged', onNotify);
-    setConn('on', '已连接');
-    $('devName').textContent = dev.name || 'esp32-relay';
-    appendLog('[面板] 已连接 ' + (dev.name || ''));
-    send('net');
-  } catch(e){
-    setConn('off', '连接失败');
-    toast('连接失败：' + (e.message || e.name));
+  let lastErr = null;
+  const TRIES = 3;
+  for (let i = 1; i <= TRIES; i++){
+    try{
+      const t0 = Date.now();
+      // gatt.connect() 一返回，板子那边的链路其实已经建立了（灯会闪一下），
+      // 但服务发现还要几百毫秒到几秒，所以这里必须先给反馈，不能继续显示"连接中"
+      const tC = Date.now();
+      const server = await dev.gatt.connect();
+      const linkMs = Date.now() - tC;
+      setConn('warn', '读取服务…');
+      const svc = await server.getPrimaryService(SVC);
+      const [t, r] = await Promise.all([
+        svc.getCharacteristic(TX),
+        svc.getCharacteristic(RX)
+      ]);
+      txChar = t;
+      rxChar = r;
+      await txChar.startNotifications();
+      txChar.addEventListener('characteristicvaluechanged', onNotify);
+      setConn('on', '已连接');
+      lockConnectBtn(true);
+      $('devName').textContent = dev.name || 'esp32-relay';
+      const ms = Date.now() - t0;
+      appendLog('[面板] 已连接 ' + (dev.name || '') +
+                '（建链 ' + linkMs + ' ms / 读服务 ' + (ms - linkMs) + ' ms）');
+      // 不再固定等 150ms：队列本身保证 net 写完才发 sys，能省就省
+      send('net').then(() => send('sys'));
+      return;
+    } catch(e){
+      lastErr = e;
+      // 板子重启期间 GATT 还没广播回来，等 1.5 秒再试，最多 3 次
+      if (i < TRIES){
+        setConn('warn', '第 ' + (i + 1) + ' 次重试…');
+        appendLog('[面板] 连接失败（' + errText(e) + '），1.5 秒后重试');
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
   }
+  setConn('off', '连接失败');
+  lockConnectBtn(false);
+  toast('连接失败：' + errText(lastErr));
 }
+// 一个按钮两种身份：没连时是「连接设备」，连上后变成「断开连接」（浅红 danger）
+// 不再另起一个灰着的按钮 —— 状态由按钮自己表达
+function lockConnectBtn(on){
+  const b = $('btnConnect');
+  b.disabled = false;
+  b.textContent = on ? '断开连接' : '连接设备';
+  b.classList.toggle('danger', !!on);
+}
+function isLinked(){ return !!(device && device.gatt && device.gatt.connected && rxChar); }
 function onDisconnect(){
+  lockConnectBtn(false);
+  txChar = null; rxChar = null; rxBuf = '';
   setConn('off', '已断开');
   appendLog('[面板] 连接已断开');
+  pushEvent('蓝牙断开');
+  if (Date.now() - lastRebootAt < 10000) toast('板子重启中，等 3 秒后点「重连上次」');
   ['stNet','stSsid','stIp','stRssi'].forEach(id => { $(id).textContent = '—'; });
+  ['hwTemp','hwHeap','hwPsram','hwFlash','hwUp','hwHeapMin'].forEach(id => { $(id).innerHTML = '&mdash;'; });
+  setTemp(null);
+}
+// 把浏览器抛的英文 GATT 错误翻成能照做的一句话
+function errText(e){
+  const m = (e && (e.message || e.name)) || '';
+  if (/disconnected|Cannot retrieve services|Not connected/i.test(m))
+    return '设备已断开（刚重启就会这样），等 3 秒再点「重连上次」';
+  if (/NotFound|No device chosen|User cancelled/i.test(m)) return '没找到这台设备，板子可能还没重新广播';
+  if (/NetworkError|GATT operation already in progress/i.test(m)) return '系统中断了连接，把电脑蓝牙关一下再打开';
+  if (/SecurityError/i.test(m)) return '权限被拒，检查浏览器蓝牙权限';
+  return m || '未知错误';
 }
 
-/* ---------- 收发 ---------- */
-async function send(cmd){
+/* ---------- sys 解析（芯片 / 内存 / 温度） ---------- */
+function fmtKB(n){ return (n / 1024).toFixed(0); }
+function fmtMB(n){ return (n / 1048576).toFixed(1); }
+function setTile(id, val, unit, cap){ 
+  const el = $(id);
+  el.innerHTML = val + (unit ? '<span class="unit">' + unit + '</span>' : '');
+}
+function setTemp(t){
+  const el = $('hwTemp');
+  if (t === null){ el.innerHTML = '&mdash;'; el.style.color = ''; return; }
+  el.innerHTML = t.toFixed(1) + '<span class="unit">&deg;C</span>';
+  el.style.color = t >= 75 ? 'var(--bad)' : (t >= 60 ? 'var(--warn)' : 'var(--txt)');
+}
+// 瓦片用短格式：45 秒 / 26 分 / 3.4 时
+function fmtShort(secStr){ const sec = +secStr; return sec < 60 ? String(sec) : (sec < 3600 ? String(Math.floor(sec / 60)) : (sec / 3600).toFixed(1)); }
+function fmtShortUnit(secStr){ const sec = +secStr; return sec < 60 ? '秒' : (sec < 3600 ? '分' : '时'); }
+function fmtUptime(sec){
+  if (sec < 60) return sec + ' 秒';
+  if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒';
+  return Math.floor(sec / 3600) + ' 小时 ' + Math.floor((sec % 3600) / 60) + ' 分';
+}
+const NIGHT_CN = { day: '明亮', soft: '柔和', hard: '熄灭' };
+function setNight(code){
+  // 三按钮里高亮当前态，其余恢复普通
+  document.querySelectorAll('button[data-night]').forEach(b => {
+    b.classList.toggle('ac', b.dataset.night === code);
+  });
+}
+function parseSys(line){
+  let m;
+  const nt = line.match(/night=(day|soft|hard)/i);
+  if (nt) setNight(nt[1].toLowerCase());
+  // [sys] chip=ESP32-S3 rev0.2  cores=2  freq=240 MHz
+  // 芯片型号 / 主频不再常驻显示（sys 仍会打印在日志里，要看可以翻日志）
+  // [sys] temp=47.5 C  uptime=2172 s   /   temp=none
+  if (/\[sys\]\s+temp=/.test(line)){
+    const tm = line.match(/temp=([\d.]+)\s*C/i);
+    const up = line.match(/uptime=(\d+)/i);
+    setTemp(tm ? parseFloat(tm[1]) : null);
+    if (up) setTile('hwUp', fmtShort(up[1]), fmtShortUnit(up[1]));
+    if (!tm) $('hwTempCap').textContent = '温度不可用';
+  }
+  // [sys] heap free=182272 min=131072 total=393216
+  if ((m = line.match(/\[sys\]\s+heap\s+free=(\d+)\s+min=(\d+)\s+total=(\d+)/i))){
+    const free = +m[1], min = +m[2], total = +m[3];
+    setTile('hwHeap', fmtKB(free), 'KB');
+    $('hwHeapCap').textContent = '空闲内存 ' + (total ? Math.round(free / total * 100) : 0) + '%';
+    setTile('hwHeapMin', fmtKB(min), 'KB');
+  }
+  // [sys] psram free=6815744 total=8388608
+  if ((m = line.match(/\[sys\]\s+psram\s+free=(\d+)\s+total=(\d+)/i))){
+    setTile('hwPsram', fmtMB(+m[1]), 'MB');
+    $('hwPsramCap').textContent = 'PSRAM 空闲';
+  }
+  // [sys] flash total=16777216 sketch=1279008 freesketch=...
+  if ((m = line.match(/\[sys\]\s+flash\s+total=(\d+)\s+sketch=(\d+)/i))){
+    const total = +m[1], sketch = +m[2];
+    setTile('hwFlash', fmtMB(sketch), 'MB');
+    $('hwFlashCap').textContent = 'Flash 已用';
+  }
+}
+
+/* ---------- 收发 ----------
+   Web Bluetooth 对同一个 GATT 特征同一时刻只允许一个操作在飞行。
+   原来 net 和 sys 间隔 260ms 连着发，板子输出一多写操作就还没回来，
+   第二条直接被拒（InvalidStateError: GATT operation already in progress），
+   于是 sys 没发出去、硬件那一栏全空。
+   现在改成"串行队列 + 忙时重试"，保证任何时刻只有一条写在飞。 */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let sendChain = Promise.resolve();
+
+function send(cmd){
+  const run = () => doSend(cmd);
+  const p = sendChain.then(run, run);
+  sendChain = p.then(() => {}, () => {});   // 队列自身不能因为失败而中断
+  return p;
+}
+
+async function writeCmd(payload){
+  for (let i = 0; i < 4; i++){
+    try{
+      if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(payload);
+      else await rxChar.writeValue(payload);
+      return;
+    } catch(e){
+      const busy = (e.name === 'InvalidStateError') || /already in progress/i.test(e.message || '');
+      if (busy) { await sleep(180 + i * 120); continue; }   // 等上一条回来再重试
+      if (e.name === 'NotSupportedError'){                  // 特征不吃带响应写，退化成无响应
+        await rxChar.writeValueWithoutResponse(payload);
+        return;
+      }
+      throw e;
+    }
+  }
+  throw new Error('GATT busy');
+}
+
+async function doSend(cmd){
+  if (cmd === 'reboot') lastRebootAt = Date.now();
   if (!rxChar || !device || !device.gatt.connected){ toast('未连接设备'); return false; }
-  const payload = new TextEncoder().encode(cmd + '\n');
   try{
-    if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(payload);
-    else await rxChar.writeValue(payload);
+    await writeCmd(new TextEncoder().encode(cmd + '\n'));
+    appendLog(cmd, 'cmd');
     return true;
   } catch(e){
-    try { await rxChar.writeValueWithoutResponse(payload); return true; }
-    catch(e2){ toast('发送失败：' + (e2.message || e2.name)); return false; }
+    toast('发送失败：' + (e.message || e.name));
+    return false;
   }
 }
 const dec = new TextDecoder('utf-8');
@@ -364,7 +572,10 @@ function handleLine(line){
   appendLog(line);
   parseNet(line);
   parseScan(line);
-  if (/restarting|2 秒后重启|已保存/.test(line)) toast('板子重启中，稍等几秒再连');
+  parseSys(line);
+  const nline = line.match(/^night -> (day|soft|hard)$/i);
+  if (nline) { setNight(nline[1].toLowerCase()); pushEvent('夜间模式 → ' + (NIGHT_CN[nline[1].toLowerCase()] || nline[1])); }
+  if (/restarting|后重启|已保存/.test(line)) { lastRebootAt = Date.now(); toast('板子重启中，稍等几秒再连'); }
 }
 
 /* ---------- net 解析（严格按固件 printStatus 的版式） ---------- */
@@ -480,9 +691,20 @@ function closePassword(){
 }
 
 /* ---------- 交互 ---------- */
-$('btnConnect').onclick = connectNew;
+$('btnConnect').onclick = () => {
+  if (!isLinked()) { connectNew(); return; }
+  // 已连接时这个按钮就是「断开连接」：只断 GATT，不动系统蓝牙 ——
+  // 比关蓝牙温和，能清掉浏览器记着的旧句柄，之后再「重连上次」大概率就能连上
+  try {
+    device.gatt.disconnect();
+    appendLog('[面板] 已主动断开连接（系统蓝牙保持开启）');
+    toast('已断开');
+  } catch (e) { toast('断开失败：' + errText(e)); }
+};
 $('btnReconnect').onclick = connectLast;
-$('btnRefresh').onclick = () => { if (send('net')) toast('已请求状态'); };
+$('btnRefresh').onclick = async () => {
+  if (await send('net')) { send('sys'); toast('已请求状态'); }
+};
 
 $('btnScan').onclick = () => {
   if (!device || !device.gatt.connected) { toast('先连接设备'); return; }
@@ -530,6 +752,7 @@ document.querySelectorAll('button[data-cmd]').forEach(btn => {
     const cmd = btn.dataset.cmd;
     if (cmd === 'wclear' && !confirm('确定清除板子里保存的 WiFi 凭据？清除后会回落 secrets.h 并重启。')) return;
     if (cmd === 'seed' && !confirm('将用 secrets.h 里的默认凭据覆盖板子里当前保存的 WiFi，确定？')) return;
+    if (cmd === 'reboot' && !confirm('确定重启板子？')) return;
     send(cmd);
   };
 });
@@ -548,14 +771,15 @@ function exportLog(){
   const stamp = now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate())
               + '-' + pad2(now.getHours()) + pad2(now.getMinutes());
   const head = [
-    '# ESP32 继电器面板 · 日志导出',
+    '# ESP32-S3 控制台 · 日志导出',
     '# 设备: ' + ($('devName').textContent || '—'),
     '# 时间: ' + now.toLocaleString(),
     '# 页面: ' + location.href,
     '# 行数: ' + logBuf.length,
     ''
   ].join('\n');
-  const body = logBuf.map(o => '[' + o.t.toLocaleDateString() + ' ' + hhmmss(o.t) + '] ' + o.s).join('\n');
+  const body = logBuf.map(o => o.kind === 'gap' ? ''
+      : '[' + o.t.toLocaleDateString() + ' ' + hhmmss(o.t) + '] ' + (o.kind === 'cmd' ? '» ' + o.s : o.s)).join('\n');
   const blob = new Blob([head + body + '\n'], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
