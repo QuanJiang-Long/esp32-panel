@@ -6,133 +6,161 @@
 <title>ESP32 继电器 · 现场面板</title>
 <style>
   :root{
-    --bg:#F2F2F7; --card:#FFFFFF; --pri:#0A84FF; --pri-d:#0060DF;
-    --ok:#34C759; --warn:#FF9F0A; --bad:#FF3B30; --txt:#1C1C1E; --sub:#8E8E93; --line:#E5E5EA;
+    --bg:#F2F2F7; --card:#FFFFFF; --pri:#0A84FF; --ok:#34C759; --warn:#FF9F0A; --bad:#FF3B30;
+    --txt:#1C1C1E; --sub:#8E8E93; --line:#E5E5EA;
   }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body{ margin:0; padding:14px 14px 28px; background:var(--bg); color:var(--txt);
+  body{ margin:0; background:var(--bg); color:var(--txt);
         font:16px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
-  header{ display:flex; align-items:center; justify-content:space-between; padding:6px 4px 14px; }
-  header h1{ font-size:24px; font-weight:700; margin:0; letter-spacing:-.3px; }
+
+  .top{ position:sticky; top:0; z-index:10; background:rgba(242,242,247,.94);
+        backdrop-filter:saturate(180%) blur(14px); padding:10px 14px 8px;
+        border-bottom:1px solid rgba(0,0,0,.04); }
+  .titleRow{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .titleRow h1{ font-size:22px; font-weight:700; margin:0; letter-spacing:-.3px; }
   .pill{ display:flex; align-items:center; gap:6px; font-size:13px; color:var(--sub);
-         background:var(--card); padding:6px 12px; border-radius:20px; }
+         background:var(--card); padding:5px 11px; border-radius:20px; }
   .dot{ width:8px; height:8px; border-radius:50%; background:var(--sub); flex:none; }
   .dot.on{ background:var(--ok); } .dot.warn{ background:var(--warn); } .dot.off{ background:var(--bad); }
 
+  .seg{ display:flex; background:#E4E4EA; border-radius:10px; padding:2px; }
+  .seg button{ flex:1; height:33px; border:0; border-radius:8px; background:transparent;
+               color:var(--txt); font-size:14px; font-weight:600; font-family:inherit; transition:.15s; }
+  .seg button.active{ background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.08); color:var(--pri); }
+
+  .body{ padding:12px 14px 30px; }
+  .page{ display:none; } .page.show{ display:block; }
+
   .card{ background:var(--card); border-radius:16px; padding:4px 16px 14px; margin-bottom:12px; }
-  .card h2{ font-size:13px; font-weight:600; color:var(--sub); margin:12px 0 2px;
-            text-transform:none; letter-spacing:.2px; }
+  .card h2{ font-size:13px; font-weight:600; color:var(--sub); margin:12px 0 2px; }
   .row{ display:flex; align-items:center; justify-content:space-between; padding:11px 0; gap:12px; }
   .row + .row{ border-top:1px solid var(--line); }
   .row .k{ color:var(--sub); font-size:15px; flex:none; }
   .row .v{ font-weight:600; font-size:15px; text-align:right; word-break:break-all; }
+  .row .v.pri{ color:var(--pri); }
 
-  button{ font-family:inherit; border:0; border-radius:12px; background:var(--pri); color:#fff;
-          font-size:16px; font-weight:600; height:50px; width:100%; }
-  button:active{ transform:scale(.985); opacity:.9; }
+  button.main{ font-family:inherit; border:0; border-radius:12px; background:var(--pri); color:#fff;
+               font-size:16px; font-weight:600; height:50px; width:100%; }
+  button.main:active{ opacity:.88; }
   button.ghost{ background:#EDEDF2; color:var(--pri); }
   button.danger{ background:#FFEBEA; color:var(--bad); }
-  button:disabled{ background:#EDEDF2; color:#B0B0B5; transform:none; }
+  button:disabled{ background:#E8E8ED; color:#B0B0B5; }
   .btns{ display:flex; gap:10px; margin-top:10px; }
   .btns button{ flex:1; }
-  .btns.two button{ height:44px; font-size:15px; }
-  .grid3{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
-  .grid3 button{ height:44px; font-size:15px; background:#EDEDF2; color:var(--txt); }
-  .grid3 button.ac{ background:var(--pri); color:#fff; }
+  .btns button.main{ height:44px; font-size:15px; }
+  .grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
+  .grid button{ height:44px; font-size:15px; background:#EDEDF2; color:var(--txt);
+                border:0; border-radius:12px; font-family:inherit; font-weight:600; }
+  .grid button.ac{ background:var(--pri); color:#fff; }
+  .grid button:disabled{ background:#E8E8ED; color:#B0B0B5; }
 
   input[type=text], input[type=password]{
     width:100%; height:48px; border:0; border-radius:12px; background:#F2F2F7;
-    padding:0 14px; font-size:16px; font-family:inherit; color:var(--txt); outline:none; margin-top:8px;
-  }
-  input:focus{ background:#EAEAF0; }
+    padding:0 14px; font-size:16px; font-family:inherit; color:var(--txt); outline:none; margin-top:8px; }
 
-  .ap{ list-style:none; margin:10px 0 0; padding:0; max-height:260px; overflow-y:auto;
+  .ap{ list-style:none; margin:10px 0 0; padding:0; max-height:270px; overflow-y:auto;
        border-radius:12px; background:#F7F7FA; }
   .ap li{ display:flex; align-items:center; justify-content:space-between; gap:10px;
           padding:12px 14px; border-bottom:1px solid var(--line); font-size:15px; }
   .ap li:last-child{ border-bottom:0; }
   .ap li:active{ background:#EDEDF2; }
   .ap li.sel{ background:#E8F1FF; }
+  .ap li.cur{ background:#EAF9EE; }
   .ap .ssid{ font-weight:600; word-break:break-all; }
   .ap .meta{ color:var(--sub); font-size:12px; flex:none; }
   .empty{ color:var(--sub); font-size:13px; padding:16px 14px; }
 
-  pre{ background:#111; color:#D7F5C9; border-radius:12px; padding:12px; font-size:12px; line-height:1.5;
-       overflow:auto; max-height:240px; white-space:pre-wrap; word-break:break-all; margin:10px 0 0;
+  pre{ background:#111; color:#D7F5C9; border-radius:12px; padding:12px; font-size:12px; line-height:1.55;
+       overflow:auto; height:calc(100vh - 200px); white-space:pre-wrap; word-break:break-all; margin:0;
        font-family:ui-monospace,Menlo,Consolas,monospace; }
   .toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
           background:rgba(28,28,30,.94); color:#fff; padding:11px 18px; border-radius:14px; font-size:14px;
-          opacity:0; pointer-events:none; transition:.22s; max-width:80vw; text-align:center; }
+          opacity:0; pointer-events:none; transition:.22s; max-width:80vw; text-align:center; z-index:50; }
   .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
   .hint{ color:var(--sub); font-size:12px; margin:8px 0 0; }
-  details{ margin-top:4px; }
-  summary{ list-style:none; cursor:pointer; color:var(--pri); font-size:14px; font-weight:600; padding:10px 0; }
-  summary::-webkit-details-marker{ display:none; }
-  summary::after{ content:" ›"; color:var(--sub); font-weight:400; }
+  .evt{ font-size:12.5px; color:var(--sub); padding:7px 0; border-top:1px solid var(--line);
+        font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+  .evt:first-child{ border-top:0; }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>继电器面板</h1>
-  <div class="pill"><span class="dot" id="connDot"></span><span id="connTxt">未连接</span></div>
-</header>
+<div class="top">
+  <div class="titleRow">
+    <h1>继电器面板</h1>
+    <div class="pill"><span class="dot" id="connDot"></span><span id="connTxt">未连接</span></div>
+  </div>
+  <div class="seg">
+    <button class="active" data-tab="status">状态</button>
+    <button data-tab="wifi">配网</button>
+    <button data-tab="diag">诊断</button>
+    <button data-tab="log">日志</button>
+  </div>
+</div>
 
-<!-- 1. 连接 -->
-<div class="card">
-  <h2>连接</h2>
-  <div class="row"><span class="k">设备</span><span class="v" id="devName">—</span></div>
+<div class="body">
+
+<!-- 状态 -->
+<div class="page show" id="page-status">
+  <div class="card">
+    <div class="row"><span class="k">蓝牙</span><span class="v" id="devName">—</span></div>
+    <div class="row"><span class="k">网络</span><span class="v" id="stNet">—</span></div>
+    <div class="row"><span class="k">当前 WiFi</span><span class="v pri" id="stSsid">—</span></div>
+    <div class="row"><span class="k">IP 地址</span><span class="v" id="stIp">—</span></div>
+    <div class="row"><span class="k">信号强度</span><span class="v" id="stRssi">—</span></div>
+    <div class="row"><span class="k">失败次数</span><span class="v" id="stFails">—</span></div>
+    <div class="row"><span class="k">下次重试</span><span class="v" id="stRetry">—</span></div>
+  </div>
   <div class="btns">
-    <button id="btnConnect">连接设备</button>
-    <button id="btnReconnect" class="ghost">重连上次</button>
+    <button class="main" id="btnConnect">连接设备</button>
   </div>
-  <p class="hint">首次需在蓝牙弹窗里选 esp32-relay；之后可用「重连上次」一跳直连。</p>
-</div>
-
-<!-- 2. 设备状态 -->
-<div class="card">
-  <h2>设备状态</h2>
-  <div class="row"><span class="k">网络</span><span class="v" id="stNet">—</span></div>
-  <div class="row"><span class="k">IP 地址</span><span class="v" id="stIp">—</span></div>
-  <div class="row"><span class="k">信号</span><span class="v" id="stRssi">—</span></div>
-  <div class="row"><span class="k">失败次数</span><span class="v" id="stFails">—</span></div>
-  <div class="btns two">
-    <button id="btnStatus" class="ghost">刷新状态</button>
-    <button id="btnReconnectWifi" class="ghost">强制重连</button>
+  <div class="btns">
+    <button class="main ghost" id="btnReconnect">重连上次</button>
+    <button class="main ghost" id="btnRefresh">刷新状态</button>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h2>最近事件</h2>
+    <div id="evtList"><div class="evt">暂无</div></div>
   </div>
 </div>
 
-<!-- 3. 配网 -->
-<div class="card">
-  <h2>配网</h2>
-  <div class="btns two" style="margin-top:8px">
-    <button id="btnScan">扫描 WiFi</button>
-    <button id="btnManual" class="ghost">手动输入</button>
+<!-- 配网 -->
+<div class="page" id="page-wifi">
+  <div class="card">
+    <h2>选择 WiFi</h2>
+    <div class="btns" style="margin-top:8px">
+      <button class="main ghost" id="btnScan">扫描 WiFi</button>
+      <button class="main ghost" id="btnManual">手动输入</button>
+    </div>
+    <ul class="ap" id="apList"><li class="empty">点「扫描 WiFi」列出周边热点</li></ul>
+    <div id="manualBox" style="display:none">
+      <input type="text" id="manualSsid" placeholder="WiFi 名称（原样输入，注意大小写和特殊符号）">
+    </div>
+    <p class="hint">绿色那一行是板子现在连着的 WiFi。</p>
   </div>
-  <ul class="ap" id="apList"><li class="empty">点「扫描 WiFi」列出周边热点</li></ul>
-  <div id="manualBox" style="display:none">
-    <input type="text" id="manualSsid" placeholder="WiFi 名称（原样输入，注意大小写和特殊符号）">
+  <div class="card">
+    <h2>密码</h2>
+    <div class="row"><span class="k">已选</span><span class="v" id="selSsid">—</span></div>
+    <input type="password" id="passInput" placeholder="WiFi 密码" autocomplete="new-password">
+    <button class="main" id="btnSave" style="margin-top:12px">保存并连接</button>
+    <p class="hint">保存后板子 2 秒自动重启，蓝牙会断开，属正常现象。</p>
   </div>
-  <div class="row"><span class="k">已选</span><span class="v" id="selSsid">—</span></div>
-  <input type="password" id="passInput" placeholder="WiFi 密码" autocomplete="new-password">
-  <button id="btnSave" style="margin-top:10px">保存并连接</button>
-  <p class="hint">保存后板子 2 秒自动重启，蓝牙会断开，属正常现象。</p>
 </div>
 
-<!-- 4. 现场诊断 -->
-<div class="card">
-  <details open>
-    <summary>现场诊断</summary>
-    <div class="grid3">
+<!-- 诊断 -->
+<div class="page" id="page-diag">
+  <div class="card">
+    <h2>网络与凭据</h2>
+    <div class="grid">
       <button data-cmd="diag">对比凭据</button>
       <button data-cmd="rc">强制重连</button>
-      <button data-cmd="e">动作确认</button>
-      <button data-cmd="night">夜间模式</button>
-      <button data-cmd="wclear" class="danger" id="btnClear">清除凭据</button>
-      <button data-cmd="?">帮助</button>
+      <button data-cmd="wifi">查看凭据</button>
+      <button data-cmd="wclear" class="danger">清除凭据</button>
     </div>
-    <h2 style="margin-top:16px">状态灯测试</h2>
-    <div class="grid3">
+  </div>
+  <div class="card">
+    <h2>状态灯</h2>
+    <div class="grid">
       <button data-cmd="1">自检</button>
       <button data-cmd="3">联网中</button>
       <button data-cmd="6">配网</button>
@@ -141,16 +169,24 @@
       <button data-cmd="2" class="ac">恢复正常</button>
     </div>
     <p class="hint">测完请点「恢复正常」，否则板子会停在故障/OTA 灯态。</p>
-  </details>
+  </div>
+  <div class="card">
+    <h2>其他</h2>
+    <div class="grid">
+      <button data-cmd="e">动作确认</button>
+      <button data-cmd="night">夜间模式</button>
+      <button data-cmd="?">帮助</button>
+      <button id="btnClearLog2">清空日志</button>
+    </div>
+  </div>
 </div>
 
-<!-- 5. 设备输出 -->
-<div class="card">
-  <details open>
-    <summary>设备输出（原始日志）</summary>
-    <pre id="raw">等待连接…</pre>
-    <div class="btns two"><button id="btnClearLog" class="ghost">清空日志</button></div>
-  </details>
+<!-- 日志 -->
+<div class="page" id="page-log">
+  <pre id="raw">等待连接…</pre>
+  <div class="btns"><button class="main ghost" id="btnClearLog">清空日志</button></div>
+</div>
+
 </div>
 
 <div class="toast" id="toast"></div>
@@ -158,17 +194,19 @@
 <script>
 'use strict';
 const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // 手机 → 板子（写）
-const TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // 板子 → 手机（通知）
+const RX  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const TX  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 
 const $ = id => document.getElementById(id);
-let device = null, server = null, rxChar = null, txChar = null;
-let rxBuf = '';            // 通知粘行缓冲
-let scanning = false, scanTimer = null, scanIdx = 0;
-const apMap = new Map();   // 去重用：index -> {rssi, auth, ssid}
+let device = null, rxChar = null, txChar = null;
+let rxBuf = '';
+let scanning = false, scanTimer = null;
+const apMap = new Map();
 let selectedSsid = '';
+let curSsid = '';          // 板子当前连着的 SSID
+let events = [];
 
-/* ---------- 小工具 ---------- */
+/* ---------- 通用 ---------- */
 function toast(msg, ms = 1600){
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(t._tid); t._tid = setTimeout(() => t.classList.remove('show'), ms);
@@ -177,6 +215,27 @@ function setConn(state, text){
   $('connDot').className = 'dot ' + (state === 'on' ? 'on' : state === 'warn' ? 'warn' : 'off');
   $('connTxt').textContent = text;
 }
+function hexOf(str){
+  let out = '';
+  for (const b of new TextEncoder().encode(str)) out += b.toString(16).padStart(2, '0');
+  return out;
+}
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------- Tab ---------- */
+document.querySelectorAll('.seg button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.seg button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
+    $('page-' + b.dataset.tab).classList.add('show');
+    if (b.dataset.tab === 'status' && device && device.gatt.connected) send('net');
+  };
+});
+
+/* ---------- 日志 ---------- */
 function appendLog(line){
   const el = $('raw');
   if (el.textContent === '等待连接…' || el.textContent === '') el.textContent = '';
@@ -185,41 +244,38 @@ function appendLog(line){
   if (lines.length > 400) el.textContent = lines.slice(-400).join('\n');
   el.scrollTop = el.scrollHeight;
 }
-function hexOf(str){
-  const bytes = new TextEncoder().encode(str);         // UTF-8，中文/上标都正确
-  let out = '';
-  for (const b of bytes) out += b.toString(16).padStart(2, '0');
-  return out;
+function pushEvent(line){
+  events.unshift(line);
+  events = events.slice(0, 4);
+  $('evtList').innerHTML = events.map(e => `<div class="evt">${escapeHtml(e)}</div>`).join('');
 }
 
 /* ---------- 连接 ---------- */
 async function connectNew(){
   if (!('bluetooth' in navigator)) { toast('此浏览器不支持蓝牙，请用安卓 Chrome'); return; }
-  try {
+  try{
     const dev = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'esp32' }],
       optionalServices: [SVC]
     });
     await attach(dev);
-  } catch (e){
-    if (e.name === 'NotFoundError') toast('已取消选择');
-    else toast('连接失败：' + e.name);
+  } catch(e){
+    if (e.name === 'NotFoundError') toast('已取消选择'); else toast('连接失败：' + e.name);
   }
 }
-
 async function connectLast(){
-  if (!navigator.bluetooth.getDevices) { toast('此 Chrome 不支持记忆设备，请点「连接设备」'); return; }
+  if (!navigator.bluetooth.getDevices) { toast('此 Chrome 不支持记忆设备'); return; }
   const list = await navigator.bluetooth.getDevices();
-  if (!list.length) { toast('还没有授权过的设备，请点「连接设备」'); return; }
+  if (!list.length) { toast('还没有授权过的设备，请先点「连接设备」'); return; }
   await attach(list[0]);
 }
-
 async function attach(dev){
   if (device && device.gatt.connected) device.gatt.disconnect();
-  device = dev; dev.addEventListener('gattserverdisconnected', onDisconnect);
+  device = dev;
+  dev.addEventListener('gattserverdisconnected', onDisconnect);
   setConn('warn', '连接中…');
   try{
-    server = await dev.gatt.connect();
+    const server = await dev.gatt.connect();
     const svc = await server.getPrimaryService(SVC);
     txChar = await svc.getCharacteristic(TX);
     rxChar = await svc.getCharacteristic(RX);
@@ -228,129 +284,154 @@ async function attach(dev){
     setConn('on', '已连接');
     $('devName').textContent = dev.name || 'esp32-relay';
     appendLog('[面板] 已连接 ' + (dev.name || ''));
-    send('net');            // 连上先刷一次状态
-  } catch (e){
+    send('net');
+  } catch(e){
     setConn('off', '连接失败');
     toast('连接失败：' + (e.message || e.name));
   }
 }
-
 function onDisconnect(){
   setConn('off', '已断开');
   appendLog('[面板] 连接已断开');
+  ['stNet','stSsid','stIp','stRssi'].forEach(id => { $(id).textContent = '—'; });
 }
 
 /* ---------- 收发 ---------- */
 async function send(cmd){
-  if (!rxChar || !device || !device.gatt.connected){ toast('未连接'); return false; }
-  const payload = cmd + '\n';
+  if (!rxChar || !device || !device.gatt.connected){ toast('未连接设备'); return false; }
+  const payload = new TextEncoder().encode(cmd + '\n');
   try{
-    const dv = new TextEncoder().encode(payload);
-    if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(dv);
-    else await rxChar.writeValue(dv);
+    if (rxChar.writeValueWithResponse) await rxChar.writeValueWithResponse(payload);
+    else await rxChar.writeValue(payload);
     return true;
-  } catch (e){
-    try {
-      const dv = new TextEncoder().encode(payload);
-      await rxChar.writeValueWithoutResponse(dv);
-      return true;
-    } catch(e2){
-      toast('发送失败：' + (e2.message || e2.name));
-      return false;
-    }
+  } catch(e){
+    try { await rxChar.writeValueWithoutResponse(payload); return true; }
+    catch(e2){ toast('发送失败：' + (e2.message || e2.name)); return false; }
   }
 }
-
+const dec = new TextDecoder('utf-8');
 function onNotify(ev){
   const dv = ev.target.value;
-  rxBuf += decodeChunk(dv);
+  rxBuf += dec.decode(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
   let nl;
   while ((nl = rxBuf.indexOf('\n')) >= 0){
     const line = rxBuf.slice(0, nl).replace(/\r$/, '');
     rxBuf = rxBuf.slice(nl + 1);
     handleLine(line);
   }
-  if (rxBuf.length > 600) rxBuf = rxBuf.slice(-300);   // 防爆
+  if (rxBuf.length > 600) rxBuf = rxBuf.slice(-300);
 }
-
-const dec = new TextDecoder('utf-8');
-function decodeChunk(dv){ return dec.decode(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)); }
 
 function handleLine(line){
-  if (line.length === 0) return;
+  if (!line.trim()) return;
   appendLog(line);
+  parseNet(line);
   parseScan(line);
-  parseStatus(line);
-  if (/\[cfg\] restarting/.test(line)) toast('板子重启中，稍等几秒再连');
-  if (/GOT IP/.test(line)) toast('已连上 WiFi');
+  if (/restarting|2 秒后重启|已保存/.test(line)) toast('板子重启中，稍等几秒再连');
 }
 
-/* ---------- 扫描结果解析 ---------- */
+/* ---------- net 解析（严格按固件 printStatus 的版式） ---------- */
+function parseNet(line){
+  // [net] status=3 (WL_CONNECTED)  connected=yes
+  let m = line.match(/\[net\]\s+status=(\d+)\s*\(([^)]*)\)\s+connected=(yes|no)/);
+  if (m){
+    $('stNet').textContent = (m[3] === 'yes' ? '已联网 · ' : '未联网 · ') + m[2];
+    pushEvent('status=' + m[1] + ' ' + m[2]);
+  }
+  // [net] ssid=xxx  ip=192.168.1.100  rssi=-40 dBm  host=esp32-relay
+  m = line.match(/\[net\]\s+ssid=(.*?)\s+ip=(\d{1,3}(?:\.\d{1,3}){3})\s+rssi=(-?\d+)/i);
+  if (m){
+    curSsid = m[1].trim();
+    $('stSsid').textContent = curSsid || '—';
+    $('stIp').textContent = m[2];
+    $('stRssi').textContent = m[3] + ' dBm';
+    pushEvent('ssid=' + curSsid + ' ip=' + m[2]);
+  } else {
+    // 兜底：任一字段单独出现也收
+    const ip = line.match(/ip=(\d{1,3}(?:\.\d{1,3}){3})/i);
+    if (ip) $('stIp').textContent = ip[1];
+    const rs = line.match(/rssi[=:\s]+(-?\d+)/i) || line.match(/(-?\d+)\s*dBm/i);
+    if (rs) $('stRssi').textContent = rs[1] + ' dBm';
+    const sd = line.match(/ssid=(.*?)(?:\s{2,}|$)/i);
+    if (sd && sd[1].trim()) { curSsid = sd[1].trim(); $('stSsid').textContent = curSsid; }
+  }
+  // [net] fails=0  backoff=30000 ms  retryIn=0 ms
+  const f = line.match(/fails=(\d+)/);
+  if (f) $('stFails').textContent = f[1];
+  const r = line.match(/retryIn=(\d+)\s*ms/);
+  if (r) $('stRetry').textContent = r[1] === '0' ? '—' : (Math.round(+r[1] / 1000)) + ' 秒后';
+  // 事件行
+  if (/connection LOST/i.test(line)) { $('stNet').textContent = '已断开'; pushEvent(line.trim()); }
+  if (/attempt timeout/i.test(line)) pushEvent(line.trim());
+  if (/\[net\]\s+connecting/i.test(line)) { $('stNet').textContent = '连接中…'; pushEvent(line.trim()); }
+  if (/\[net\]\s+manual reconnect/i.test(line)) pushEvent(line.trim());
+  // GOT IP 192.168.1.100   rssi -40 dBm
+  const g = line.match(/GOT IP (\d{1,3}(?:\.\d{1,3}){3})\s+rssi (-?\d+)/);
+  if (g){
+    $('stIp').textContent = g[1];
+    $('stRssi').textContent = g[2] + ' dBm';
+    $('stNet').textContent = '已联网';
+    pushEvent('GOT IP ' + g[1] + ' rssi ' + g[2]);
+  }
+  // 让配网列表把"当前连着的那个"标绿
+  if (curSsid) renderAp();
+}
+
+/* ---------- scan 解析 ---------- */
 function parseScan(line){
   if (!scanning) return;
-  // 形如: "  0   -37  WPA/WPA2  wifi⁶"
-  const m = line.match(/^\s*(\d+)\s+(-\d+)\s+(\S+)\s+(.+?)\s*$/);
+  if (/#\s*RSSI/.test(line) || /\[net\]\s+scanning/.test(line)) return;
+  const m = line.match(/^\s*(\d+)\s+(-?\d+)\s+(.*)$/);
   if (!m) return;
-  const idx = parseInt(m[1], 10);
-  const rssi = parseInt(m[2], 10);
-  const auth = m[3];
-  const ssid = m[4];
+  const idx = parseInt(m[1], 10), rssi = parseInt(m[2], 10);
+  let auth = '', ssid = '';
+  const a = m[3].match(/^(\S+)\s{2,}(.+)$/);
+  if (a){ auth = a[1]; ssid = a[2].trim(); } else { ssid = m[3].trim(); }
+  if (!ssid) return;
   if (apMap.has(idx)) return;
   apMap.set(idx, { rssi, auth, ssid });
   renderAp();
 }
-
 function renderAp(){
   const ul = $('apList');
-  const items = [...apMap.values()].sort((a, b) => b.rssi - a.rssi);
-  if (!items.length){ ul.innerHTML = '<li class="empty">没有解析到热点，检查板子日志</li>'; return; }
-  ul.innerHTML = items.map(it => `
-    <li data-ssid="${escapeHtml(it.ssid)}" class="${it.ssid === selectedSsid ? 'sel' : ''}">
+  const items = [...apMap.values()].sort((x, y) => y.rssi - x.rssi);
+  if (!items.length){
+    ul.innerHTML = '<li class="empty">点「扫描 WiFi」列出周边热点</li>';
+    return;
+  }
+  ul.innerHTML = items.map(it => {
+    const cl = it.ssid === selectedSsid ? 'sel' : (it.ssid === curSsid ? 'cur' : '');
+    const tag = it.ssid === curSsid ? '（已连接）' : it.rssi + ' dBm';
+    return `<li data-ssid="${escapeHtml(it.ssid)}" class="${cl}">
       <span class="ssid">${escapeHtml(it.ssid)}</span>
-      <span class="meta">${it.rssi} dBm</span>
-    </li>`).join('');
-  [...ul.querySelectorAll('li[data-ssid]')].forEach(li => {
+      <span class="meta">${tag}</span></li>`;
+  }).join('');
+  ul.querySelectorAll('li[data-ssid]').forEach(li => {
     li.onclick = () => {
       selectedSsid = li.dataset.ssid;
       $('selSsid').textContent = selectedSsid;
       renderAp();
-      $('passInput').focus();
     };
   });
 }
 
-function escapeHtml(s){
-  return s.replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-}
-
-/* ---------- 状态解析 ---------- */
-function parseStatus(line){
-  const ip = line.match(/(\d{1,3}(?:\.\d{1,3}){3})/);
-  if (ip && /IP/i.test(line)) $('stIp').textContent = ip[1];
-  const rssi = line.match(/rssi\s*(-?\d+)/i);
-  if (rssi) $('stRssi').textContent = rssi[1] + ' dBm';
-  const fails = line.match(/fails?\s*[:=]?\s*(\d+)/i);
-  if (fails && /fail/i.test(line)) $('stFails').textContent = fails[1];
-  if (/已连|connected/i.test(line) && !/DISCONNECTED|断开/i.test(line)) $('stNet').textContent = '已联网';
-  if (/DISCONNECTED|断开|未连接/i.test(line)) $('stNet').textContent = '未联网';
-}
-
-/* ---------- 交互绑定 ---------- */
-$('btnConnect').onclick = () => connectNew();
-$('btnReconnect').onclick = () => connectLast();
-
-$('btnStatus').onclick = () => { send('net'); };
-$('btnReconnectWifi').onclick = () => { send('rc'); toast('已请求重连'); };
+/* ---------- 交互 ---------- */
+$('btnConnect').onclick = connectNew;
+$('btnReconnect').onclick = connectLast;
+$('btnRefresh').onclick = () => { if (send('net')) toast('已请求状态'); };
 
 $('btnScan').onclick = () => {
   if (!device || !device.gatt.connected) { toast('先连接设备'); return; }
   apMap.clear(); selectedSsid = ''; $('selSsid').textContent = '—';
   renderAp();
-  scanning = true; scanIdx = 0;
+  scanning = true;
   send('scan');
   toast('扫描中，约 2~4 秒');
   clearTimeout(scanTimer);
-  scanTimer = setTimeout(() => { scanning = false; if (!apMap.size) toast('没扫到热点'); }, 12000);
+  scanTimer = setTimeout(() => {
+    scanning = false;
+    if (!apMap.size) toast('没扫到热点，去「日志」看输出');
+  }, 12000);
 };
 
 $('btnManual').onclick = () => {
@@ -359,8 +440,7 @@ $('btnManual').onclick = () => {
   box.style.display = on ? 'block' : 'none';
   if (on) $('manualSsid').focus();
 };
-
-$('manualSsid')?.addEventListener('input', e => {
+$('manualSsid').addEventListener('input', e => {
   selectedSsid = e.target.value.trim();
   $('selSsid').textContent = selectedSsid || '—';
 });
@@ -371,29 +451,24 @@ $('btnSave').onclick = async () => {
   const pass = $('passInput').value;
   if (!ssid) { toast('先选一个 WiFi 或手动输入名称'); return; }
   if (!pass) { toast('请输入密码'); return; }
-  // 一律走 wxh：SSID/密码里的中文、分号、逗号、空格都不用管
-  const cmd = 'wxh ' + hexOf(ssid) + ',' + hexOf(pass);
-  const ok = await send(cmd);
-  if (ok) toast('已发送，板子 2 秒后重启');
+  if (await send('wxh ' + hexOf(ssid) + ',' + hexOf(pass))) toast('已发送，板子 2 秒后重启');
 };
 
 document.querySelectorAll('button[data-cmd]').forEach(btn => {
   btn.onclick = () => {
     const cmd = btn.dataset.cmd;
-    if (cmd === 'wclear') {
-      if (!confirm('确定清除板子里保存的 WiFi 凭据？清除后会回落到 secrets.h 并重启。')) return;
-    }
+    if (cmd === 'wclear' && !confirm('确定清除板子里保存的 WiFi 凭据？清除后会回落 secrets.h 并重启。')) return;
     send(cmd);
-    if (cmd === 'rc') toast('已请求重连');
   };
 });
 
-$('btnClearLog').onclick = () => { $('raw').textContent = '（已清空）'; };
+function clearLog(){ $('raw').textContent = '（已清空）'; events = []; $('evtList').innerHTML = '<div class="evt">暂无</div>'; }
+$('btnClearLog').onclick = clearLog;
+$('btnClearLog2').onclick = () => { clearLog(); toast('已清空'); };
 
-/* 未连接时禁用主操作 */
 function refreshDisabled(){
   const on = !!(device && device.gatt.connected);
-  ['btnStatus','btnReconnectWifi','btnScan','btnSave'].forEach(id => { $(id).disabled = !on; });
+  ['btnRefresh','btnScan','btnSave'].forEach(id => { $(id).disabled = !on; });
   document.querySelectorAll('button[data-cmd]').forEach(b => b.disabled = !on);
 }
 setInterval(refreshDisabled, 1200);
