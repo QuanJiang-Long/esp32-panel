@@ -69,6 +69,10 @@
   .ap .ssid{ font-weight:600; word-break:break-all; }
   .ap .meta{ color:var(--sub); font-size:12px; flex:none; }
   .empty{ color:var(--sub); font-size:13px; padding:16px 14px; }
+  .spin{ display:inline-block; width:18px; height:18px; border:2px solid #DCDCE3;
+         border-top-color:var(--pri); border-radius:50%; animation:spin .9s linear infinite;
+         vertical-align:-3px; margin-right:8px; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
 
   pre{ background:#111; color:#D7F5C9; border-radius:12px; padding:12px; font-size:12px; line-height:1.55;
        overflow:auto; height:calc(100vh - 200px); white-space:pre-wrap; word-break:break-all; margin:0;
@@ -127,22 +131,28 @@
 <!-- 配网 -->
 <div class="page" id="page-wifi">
   <div class="card">
-    <h2>选择 WiFi</h2>
-    <div class="btns" style="margin-top:8px">
-      <button class="main ghost" id="btnScan">扫描 WiFi</button>
+    <h2>当前网络</h2>
+    <div class="row"><span class="k">WiFi</span><span class="v pri" id="curSsid">—</span></div>
+    <div class="row"><span class="k">IP / 信号</span><span class="v" id="curNet">—</span></div>
+    <div class="btns" style="margin-top:10px">
+      <button class="main ghost" id="btnScan">扫描周边 WiFi</button>
       <button class="main ghost" id="btnManual">手动输入</button>
     </div>
-    <ul class="ap" id="apList"><li class="empty">点「扫描 WiFi」列出周边热点</li></ul>
-    <div id="manualBox" style="display:none">
-      <input type="text" id="manualSsid" placeholder="WiFi 名称（原样输入，注意大小写和特殊符号）">
-    </div>
-    <p class="hint">绿色那一行是板子现在连着的 WiFi。</p>
   </div>
+
   <div class="card">
-    <h2>密码</h2>
-    <div class="row"><span class="k">已选</span><span class="v" id="selSsid">—</span></div>
+    <h2>周边 WiFi</h2>
+    <ul class="ap" id="apList"><li class="empty">点「扫描周边 WiFi」列出周边热点</li></ul>
+    <p class="hint">绿底那一行是板子正在用的网络；点别的热点才会出现密码栏。</p>
+  </div>
+
+  <div class="card" id="pwCard" style="display:none">
+    <h2>切换到</h2>
+    <div class="row"><span class="k">目标网络</span><span class="v pri" id="selSsid">—</span></div>
+    <input type="text" id="manualSsid" placeholder="WiFi 名称（手动输入模式）" style="display:none">
     <input type="password" id="passInput" placeholder="WiFi 密码" autocomplete="new-password">
     <button class="main" id="btnSave" style="margin-top:12px">保存并连接</button>
+    <div class="btns"><button class="main ghost" id="btnCancelSel">取消</button></div>
     <p class="hint">保存后板子 2 秒自动重启，蓝牙会断开，属正常现象。</p>
   </div>
 </div>
@@ -400,7 +410,10 @@ function parseNet(line){
     $('stNet').textContent = '已联网';
     pushEvent('GOT IP ' + g[1] + ' rssi ' + g[2]);
   }
-  // 让配网列表把"当前连着的那个"标绿
+  // 同步配网页的"当前网络"卡
+  $('curSsid').textContent = curSsid || '—';
+  $('curNet').textContent = ($('stIp').textContent === '—' ? '' : $('stIp').textContent + ' · ')
+                          + ($('stRssi').textContent === '—' ? '' : $('stRssi').textContent);
   if (curSsid) renderAp();
 }
 
@@ -422,24 +435,48 @@ function parseScan(line){
 function renderAp(){
   const ul = $('apList');
   const items = [...apMap.values()].sort((x, y) => y.rssi - x.rssi);
-  if (!items.length){
-    ul.innerHTML = '<li class="empty">点「扫描 WiFi」列出周边热点</li>';
-    return;
-  }
-  ul.innerHTML = items.map(it => {
-    const cl = it.ssid === selectedSsid ? 'sel' : (it.ssid === curSsid ? 'cur' : '');
-    const tag = it.ssid === curSsid ? '（已连接）' : it.rssi + ' dBm';
-    return `<li data-ssid="${escapeHtml(it.ssid)}" class="${cl}">
+  const cur = items.filter(it => it.ssid === curSsid);
+  const rest = items.filter(it => it.ssid !== curSsid);
+
+  let html = '';
+  if (scanning) html += `<li class="empty"><span class="spin"></span>正在扫描周边 WiFi…</li>`;
+  html += cur.map(it => `
+    <li data-ssid="${escapeHtml(it.ssid)}" class="cur">
       <span class="ssid">${escapeHtml(it.ssid)}</span>
-      <span class="meta">${tag}</span></li>`;
-  }).join('');
+      <span class="meta">已连接 · ${it.rssi} dBm</span></li>`).join('');
+  html += rest.map(it => `
+    <li data-ssid="${escapeHtml(it.ssid)}" class="${it.ssid === selectedSsid ? 'sel' : ''}">
+      <span class="ssid">${escapeHtml(it.ssid)}</span>
+      <span class="meta">${it.rssi} dBm</span></li>`).join('');
+
+  if (!html) html = '<li class="empty">没有扫到热点，去「日志」看原始输出</li>';
+  ul.innerHTML = html;
+
   ul.querySelectorAll('li[data-ssid]').forEach(li => {
     li.onclick = () => {
-      selectedSsid = li.dataset.ssid;
-      $('selSsid').textContent = selectedSsid;
-      renderAp();
+      const ssid = li.dataset.ssid;
+      if (ssid === curSsid){ toast('这已经是当前连接的网络'); return; }
+      openPassword(ssid);
     };
   });
+}
+
+/* 展开密码卡片 */
+function openPassword(ssid){
+  selectedSsid = ssid;
+  $('selSsid').textContent = ssid || '—';
+  $('manualSsid').style.display = 'none';
+  $('pwCard').style.display = 'block';
+  renderAp();
+  setTimeout(() => { $('pwCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('passInput').focus(); }, 60);
+}
+function closePassword(){
+  $('pwCard').style.display = 'none';
+  selectedSsid = '';
+  $('manualSsid').value = '';
+  $('passInput').value = '';
+  $('selSsid').textContent = '—';
+  renderAp();
 }
 
 /* ---------- 交互 ---------- */
@@ -449,32 +486,39 @@ $('btnRefresh').onclick = () => { if (send('net')) toast('已请求状态'); };
 
 $('btnScan').onclick = () => {
   if (!device || !device.gatt.connected) { toast('先连接设备'); return; }
-  apMap.clear(); selectedSsid = ''; $('selSsid').textContent = '—';
-  renderAp();
+  apMap.clear();
+  closePassword();
   scanning = true;
+  renderAp();                     // 立刻显示转圈
+  $('btnScan').disabled = true;
+  $('btnScan').textContent = '扫描中…';
   send('scan');
-  toast('扫描中，约 2~4 秒');
   clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
     scanning = false;
+    renderAp();
+    $('btnScan').disabled = false;
+    $('btnScan').textContent = '扫描周边 WiFi';
     if (!apMap.size) toast('没扫到热点，去「日志」看输出');
   }, 12000);
 };
 
 $('btnManual').onclick = () => {
-  const box = $('manualBox');
-  const on = box.style.display === 'none';
-  box.style.display = on ? 'block' : 'none';
-  if (on) $('manualSsid').focus();
+  $('manualSsid').style.display = 'block';
+  $('pwCard').style.display = 'block';
+  $('selSsid').textContent = $('manualSsid').value.trim() || '（手动输入）';
+  setTimeout(() => { $('pwCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('manualSsid').focus(); }, 60);
 };
 $('manualSsid').addEventListener('input', e => {
   selectedSsid = e.target.value.trim();
-  $('selSsid').textContent = selectedSsid || '—';
+  $('selSsid').textContent = selectedSsid || '（手动输入）';
 });
+$('btnCancelSel').onclick = closePassword;
 
 $('btnSave').onclick = async () => {
   if (!device || !device.gatt.connected) { toast('先连接设备'); return; }
-  const ssid = ($('manualBox').style.display === 'block' ? $('manualSsid').value.trim() : selectedSsid);
+  const manual = $('manualSsid').style.display === 'block';
+  const ssid = (manual ? $('manualSsid').value.trim() : selectedSsid);
   const pass = $('passInput').value;
   if (!ssid) { toast('先选一个 WiFi 或手动输入名称'); return; }
   if (!pass) { toast('请输入密码'); return; }
