@@ -88,18 +88,31 @@
   @keyframes spin{ to{ transform:rotate(360deg); } }
 
   pre{ background:#111; color:#D7F5C9; border-radius:12px; padding:12px; font-size:12px; line-height:1.55;
-       overflow:auto; height:calc(100vh - 200px); white-space:pre-wrap; word-break:break-all; margin:0;
+       overflow:auto; height:calc(100vh - 320px); min-height:180px; white-space:pre-wrap; word-break:break-all; margin:0;
        font-family:ui-monospace,Menlo,Consolas,monospace; }
   pre .lout{ white-space:pre-wrap; }
   pre .lcmd{ color:#5AC8FA; font-weight:700; white-space:pre-wrap; }
   pre .lnote{ color:#8E8E93; white-space:pre-wrap; }
   pre .lgap{ height:10px; }
   pre .lts{ color:#6E6E73; margin-right:6px; }
+  /* 手动命令输入行（只加在日志页） */
+  .io{ display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line);
+       border-radius:12px; padding:6px 8px 6px 12px; }
+  .io .pfx{ font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:700; color:var(--pri);
+            font-size:15px; flex:none; }
+  .io input{ flex:1; min-width:0; border:0; background:transparent; font-size:15px; color:var(--txt);
+             font-family:ui-monospace,Menlo,Consolas,monospace; margin:0; height:38px; padding:0; outline:none; }
+  .io input:disabled{ color:#B0B0B5; }
+  .io .send{ flex:none; height:38px; min-width:62px; border:0; border-radius:10px; background:var(--pri);
+             color:#fff; font-size:15px; font-weight:600; font-family:inherit; }
+  .io .send:disabled{ background:#E8E8ED; color:#B0B0B5; }
+  h2 .i{ width:17px; height:17px; color:#B9B9BE; font-size:15px; line-height:17px;
+         text-align:center; cursor:pointer; flex:none; }
   .toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
           background:rgba(28,28,30,.94); color:#fff; padding:11px 18px; border-radius:14px; font-size:14px;
           opacity:0; pointer-events:none; transition:.22s; max-width:80vw; text-align:center; z-index:50; }
   .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
-  .hint{ color:var(--sub); font-size:12px; margin:8px 0 0; }
+  .hint{ color:var(--sub); font-size:12px; margin:8px 0 0; line-height:1.7; }
   .evt{ font-size:12.5px; color:var(--sub); padding:7px 0; border-top:1px solid var(--line);
         font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
   .evt:first-child{ border-top:0; }
@@ -140,9 +153,9 @@
     <button class="main ghost" id="btnReconnect">重连上次</button>
     <button class="main ghost" id="btnRefresh">刷新状态</button>
   </div>
-  <p class="hint">连不上时先点「断开连接」再点「重连上次」，不用关系统蓝牙。</p>
+  <p class="hint" id="hintStatus">连不上就再点一次「连接设备」。还不行就关掉系统蓝牙再打开。</p>
   <div class="card" style="margin-top:12px">
-    <h2>硬件</h2>
+    <h2>硬件 <span class="i" data-tip="hintHw">&#9432;</span></h2>
     <div class="tilegrid3">
       <div class="tile"><div class="big" id="hwTemp">&mdash;</div><div class="cap" id="hwTempCap">芯片温度</div></div>
       <div class="tile"><div class="big" id="hwHeap">&mdash;</div><div class="cap" id="hwHeapCap">空闲内存</div></div>
@@ -151,7 +164,7 @@
       <div class="tile"><div class="big" id="hwUp">&mdash;</div><div class="cap">运行时长</div></div>
       <div class="tile"><div class="big" id="hwHeapMin">&mdash;</div><div class="cap">堆最小</div></div>
     </div>
-    <p class="hint">连上设备或点「刷新状态」时更新；温度是芯片结温，比室温高 5~15℃ 正常。</p>
+    <p class="hint" id="hintHw" hidden>温度是芯片结温，比室温高 5~15℃ 属正常；连上设备或点「刷新状态」时更新。</p>
   </div>
   <div class="card" style="margin-top:12px">
     <h2>最近事件</h2>
@@ -174,7 +187,7 @@
   <div class="card">
     <h2>周边 WiFi</h2>
     <ul class="ap" id="apList"><li class="empty">点「扫描周边 WiFi」列出周边热点</li></ul>
-    <p class="hint">绿底那一行是板子正在用的网络；点别的热点才会出现密码栏。</p>
+    <p class="hint">绿底是板子当前用的网络，点别的热点可改连。</p>
   </div>
 
   <div class="card" id="pwCard" style="display:none">
@@ -184,30 +197,31 @@
     <input type="password" id="passInput" placeholder="WiFi 密码" autocomplete="new-password">
     <button class="main" id="btnSave" style="margin-top:12px">保存并连接</button>
     <div class="btns"><button class="main ghost" id="btnCancelSel">取消</button></div>
-    <p class="hint">保存后板子 2 秒自动重启，蓝牙会断开，属正常现象。</p>
+    <p class="hint">保存后板子 2 秒自动重启，蓝牙会断开。</p>
   </div>
 </div>
 
 <!-- 诊断 -->
 <div class="page" id="page-diag">
   <div class="card">
-    <h2>网络与凭据</h2>
-    <div class="grid g3">
+    <h2>网络与凭据 <span class="i" data-tip="hintCred">&#9432;</span></h2>
+    <div class="grid">
       <button data-cmd="wifi">查看凭据</button>
       <button data-cmd="diag">对比凭据</button>
       <button data-cmd="rc">强制重连</button>
+      <button data-cmd="seed" class="danger">写入默认凭据</button>
       <button data-cmd="wclear" class="danger wide">清除凭据</button>
     </div>
-    <p class="hint">查看=板子里存的凭据；对比=NVS 与 secrets.h 是否一致；重连=立刻重试连网。清除会丢配置。</p>
+    <p class="hint" id="hintCred" hidden>查看＝板子里存着的 WiFi 名称和密码<br>对比＝和出厂默认那组比一比<br>写入默认＝把 WiFi 换回出厂默认那组<br>清除＝删掉存着的，改用出厂默认那组</p>
   </div>
   <div class="card">
-    <h2>夜间模式</h2>
+    <h2>夜间模式 <span class="i" data-tip="hintNight">&#9432;</span></h2>
     <div class="grid g3">
       <button data-cmd="day" data-night="day" class="ac">明亮</button>
       <button data-cmd="soft" data-night="soft">柔和</button>
       <button data-cmd="hard" data-night="hard">熄灭</button>
     </div>
-    <p class="hint">点哪个就是哪个，不用循环。柔和约为一半亮度；熄灭时只有故障与升级会亮。断电重启后回到明亮。</p>
+    <p class="hint" id="hintNight" hidden>点哪个就是哪个，不用循环<br>柔和约为一半亮度<br>熄灭时只有故障与升级会亮</p>
   </div>
   <div class="card">
     <h2>状态灯</h2>
@@ -220,22 +234,20 @@
       <button data-cmd="e">动作确认</button>
       <button data-cmd="2" class="ac wide">恢复正常</button>
     </div>
-    <p class="hint">测完点「恢复正常」，否则板子会停在故障/OTA 灯态；「动作确认」只白闪一次，不改状态。</p>
+    <p class="hint">测完点「恢复正常」，否则会停在故障/OTA 灯态。</p>
   </div>
   <div class="card">
     <h2>其他</h2>
     <div class="grid">
-      <button data-cmd="?">帮助</button>
-      <button data-cmd="seed" class="danger">写入默认凭据</button>
+      <button data-cmd="?" class="wide">帮助</button>
     </div>
-    <p class="hint">写入默认凭据会用 secrets.h 覆盖板子里存的 WiFi，和手动配的网可能不一致。</p>
   </div>
   <div class="card">
     <h2>系统</h2>
     <div class="grid">
       <button data-cmd="reboot" class="danger wide">重启设备</button>
     </div>
-    <p class="hint">重启后蓝牙断开，板子约 3~5 秒重新广播，要重新点「连接设备」。</p>
+    <p class="hint">重启后蓝牙断开，需重新点「连接设备」。</p>
   </div>
 </div>
 
@@ -251,6 +263,12 @@
     <span class="v" id="logCount" style="font-size:13px;color:var(--sub);font-weight:400">0 行</span>
   </div>
   <pre id="raw">等待连接…</pre>
+  <div class="io">
+    <span class="pfx">&#8250;</span>
+    <input id="cmdIn" placeholder="未连接设备" disabled autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button class="send" id="btnSend" disabled>发送</button>
+  </div>
+  <p class="hint" id="hintLog">先连设备；连不上就再点一次「连接设备」。</p>
   <div class="btns">
     <button class="main ghost" id="btnExport">导出日志</button>
     <button class="main ghost" id="btnClearLog">清空日志</button>
@@ -285,6 +303,20 @@ function toast(msg, ms = 1600){
 function setConn(state, text){
   $('connDot').className = 'dot ' + (state === 'on' ? 'on' : state === 'warn' ? 'warn' : 'off');
   $('connTxt').textContent = text;
+  // 状态页那句提示跟着连接状态走，页面上不会出现"让你点一个当前不存在的按钮"
+  const linked = (state === 'on');
+  $('hintStatus').textContent = linked
+    ? '卡住不动就点「断开连接」，再点「重连上次」，不用关系统蓝牙。'
+    : '连不上就再点一次「连接设备」。还不行就关掉系统蓝牙再打开。';
+  updateCmdRow(linked);
+}
+// 输入行只在已连接时可用
+function updateCmdRow(on){
+  const i = $('cmdIn'), b = $('btnSend');
+  if (!i || !b) return;
+  i.disabled = !on; b.disabled = !on;
+  i.placeholder = on ? '输入命令，回车发送' : '未连接设备';
+  $('hintLog').textContent = on ? '↑↓ 调最近 10 条命令。' : '先连设备；连不上就再点一次「连接设备」。';
 }
 function hexOf(str){
   let out = '';
@@ -307,6 +339,7 @@ document.querySelectorAll('.seg button').forEach(b => {
 });
 
 /* ---------- 日志 ---------- */
+updateCmdRow(isLinked());      // 初始：未连接 → 输入行置灰
 let logBuf = [];               // {t: Date, s: String}
 const MAX_LINES = 400;
 function pad2(n){ return String(n).padStart(2, '0'); }
@@ -318,7 +351,7 @@ function renderLog(){
   const ts = o => showTs ? '<span class="lts">[' + hhmmss(o.t) + ']</span>' : '';
   el.innerHTML = logBuf.map(o => {
     if (o.kind === 'gap') return '<div class="lgap"></div>';
-    if (o.kind === 'cmd') return '<div class="lcmd">' + ts(o) + '&raquo; ' + escapeHtml(o.s) + '</div>';
+    if (o.kind === 'cmd') return '<div class="lcmd">' + ts(o) + escapeHtml(o.s) + '</div>';
     if (o.kind === 'note') return '<div class="lnote">' + ts(o) + escapeHtml(o.s) + '</div>';
     return '<div class="lout">' + ts(o) + escapeHtml(o.s) + '</div>';
   }).join('');
@@ -516,8 +549,8 @@ function parseSys(line){
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let sendChain = Promise.resolve();
 
-function send(cmd){
-  const run = () => doSend(cmd);
+function send(cmd, tag){
+  const run = () => doSend(cmd, tag);
   const p = sendChain.then(run, run);
   sendChain = p.then(() => {}, () => {});   // 队列自身不能因为失败而中断
   return p;
@@ -542,12 +575,16 @@ async function writeCmd(payload){
   throw new Error('GATT busy');
 }
 
-async function doSend(cmd){
+// tag：'manual' = 手动输入框发的；其他字符串 = 点按钮发的（字符串就是按钮名）；不传 = 页面自己发的
+async function doSend(cmd, tag){
   if (cmd === 'reboot') lastRebootAt = Date.now();
   if (!rxChar || !device || !device.gatt.connected){ toast('未连接设备'); return false; }
   try{
     await writeCmd(new TextEncoder().encode(cmd + '\n'));
-    appendLog(cmd, 'cmd');
+    let shown = cmd;
+    if (tag === 'manual') shown = '手动: ' + cmd;
+    else if (tag) shown = tag + '  »  ' + (cmd.length <= 24 ? cmd : cmd.split(' ')[0] + ' …');
+    appendLog(shown, 'cmd');
     return true;
   } catch(e){
     toast('发送失败：' + (e.message || e.name));
@@ -703,7 +740,7 @@ $('btnConnect').onclick = () => {
 };
 $('btnReconnect').onclick = connectLast;
 $('btnRefresh').onclick = async () => {
-  if (await send('net')) { send('sys'); toast('已请求状态'); }
+  if (await send('net', '刷新状态')) { send('sys', '刷新状态'); toast('已请求状态'); }
 };
 
 $('btnScan').onclick = () => {
@@ -714,7 +751,7 @@ $('btnScan').onclick = () => {
   renderAp();                     // 立刻显示转圈
   $('btnScan').disabled = true;
   $('btnScan').textContent = '扫描中…';
-  send('scan');
+  send('scan', '扫描周边 WiFi');
   clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
     scanning = false;
@@ -744,16 +781,16 @@ $('btnSave').onclick = async () => {
   const pass = $('passInput').value;
   if (!ssid) { toast('先选一个 WiFi 或手动输入名称'); return; }
   if (!pass) { toast('请输入密码'); return; }
-  if (await send('wxh ' + hexOf(ssid) + ',' + hexOf(pass))) toast('已发送，板子 2 秒后重启');
+  if (await send('wxh ' + hexOf(ssid) + ',' + hexOf(pass), '保存并连接')) toast('已发送，板子 2 秒后重启');
 };
 
 document.querySelectorAll('button[data-cmd]').forEach(btn => {
   btn.onclick = () => {
     const cmd = btn.dataset.cmd;
-    if (cmd === 'wclear' && !confirm('确定清除板子里保存的 WiFi 凭据？清除后会回落 secrets.h 并重启。')) return;
-    if (cmd === 'seed' && !confirm('将用 secrets.h 里的默认凭据覆盖板子里当前保存的 WiFi，确定？')) return;
+    if (cmd === 'wclear' && !confirm('确定清除板子里保存的 WiFi？清除后会改用出厂默认那组并重启。')) return;
+    if (cmd === 'seed' && !confirm('会把板子里的 WiFi 换回出厂默认那组，确定？')) return;
     if (cmd === 'reboot' && !confirm('确定重启板子？')) return;
-    send(cmd);
+    send(cmd, (btn.dataset.label || btn.textContent || '').trim());
   };
 });
 
@@ -763,6 +800,43 @@ function clearLog(){
   $('evtList').innerHTML = '<div class="evt">暂无</div>';
 }
 $('btnClearLog').onclick = () => { clearLog(); toast('已清空'); };
+
+/* ---------- 手动命令输入行 ---------- */
+let cmds = [];          // 最近发过的命令，最多 10 条
+let cmdIdx = -1;        // ↑↓ 游标，-1 = 没在翻历史
+$('btnSend').onclick = () => {
+  const i = $('cmdIn');
+  const v = i.value.trim();
+  if (!v) return;
+  if (!isLinked()){ toast('先连接设备'); return; }
+  i.value = '';
+  cmdIdx = -1;
+  if (cmds[0] !== v) cmds.unshift(v);
+  cmds = cmds.slice(0, 10);
+  send(v, 'manual');
+};
+$('cmdIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ e.preventDefault(); $('btnSend').click(); return; }
+  if (e.key === 'ArrowUp'){
+    if (!cmds.length) return;
+    e.preventDefault();
+    cmdIdx = Math.min(cmdIdx + 1, cmds.length - 1);
+    $('cmdIn').value = cmds[cmdIdx];
+  } else if (e.key === 'ArrowDown'){
+    if (cmdIdx < 0) return;
+    e.preventDefault();
+    cmdIdx = Math.max(cmdIdx - 1, -1);
+    $('cmdIn').value = cmdIdx < 0 ? '' : cmds[cmdIdx];
+  }
+});
+
+/* ---------- 标题旁 ⓘ：点开才显示长说明 ---------- */
+document.querySelectorAll('h2 .i').forEach(el => {
+  el.onclick = () => {
+    const t = $(el.dataset.tip);
+    if (t) t.hidden = !t.hidden;
+  };
+});
 $('tsToggle').onchange = renderLog;
 
 function exportLog(){
