@@ -579,15 +579,18 @@ async function writeCmd(payload){
 async function doSend(cmd, tag){
   if (cmd === 'reboot') lastRebootAt = Date.now();
   if (!rxChar || !device || !device.gatt.connected){ toast('未连接设备'); return false; }
+  // 先记这一行再发：writeCmd 是 await，等它回来时板子的回显可能已经先到，
+  // 那样"手动: xxx"就会插在回显中间（实测过）。先记账，顺序才永远是 命令 -> 输出
+  let shown = cmd;
+  if (tag === 'manual') shown = '手动: ' + cmd;
+  else if (tag) shown = tag + '  »  ' + (cmd.length <= 24 ? cmd : cmd.split(' ')[0] + ' …');
+  appendLog(shown, 'cmd');
   try{
     await writeCmd(new TextEncoder().encode(cmd + '\n'));
-    let shown = cmd;
-    if (tag === 'manual') shown = '手动: ' + cmd;
-    else if (tag) shown = tag + '  »  ' + (cmd.length <= 24 ? cmd : cmd.split(' ')[0] + ' …');
-    appendLog(shown, 'cmd');
     return true;
   } catch(e){
     toast('发送失败：' + (e.message || e.name));
+    appendLog('（上面这条没发出去：' + (e.message || e.name) + '）', 'note');
     return false;
   }
 }
